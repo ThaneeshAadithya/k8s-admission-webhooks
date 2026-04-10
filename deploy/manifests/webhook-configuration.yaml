@@ -1,0 +1,83 @@
+# MutatingWebhookConfiguration — intercepts pod creates/updates for mutation
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: k8s-admission-webhooks
+  annotations:
+    # cert-manager injects the CA bundle automatically via this annotation
+    cert-manager.io/inject-ca-from: webhook-system/k8s-admission-webhooks-tls
+webhooks:
+  - name: mutate.pods.admission.io
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: Ignore    # Don't block pod creation if webhook is down
+    timeoutSeconds: 10
+
+    clientConfig:
+      service:
+        name: k8s-admission-webhooks
+        namespace: webhook-system
+        path: /mutate/pods
+
+    rules:
+      - operations: [CREATE, UPDATE]
+        apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods"]
+        scope: Namespaced
+
+    # Only apply to non-system namespaces
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - kube-public
+            - cert-manager
+            - monitoring
+            - webhook-system
+
+    # Skip pods that have opted out
+    objectSelector:
+      matchExpressions:
+        - key: webhook.admission.io/skip
+          operator: DoesNotExist
+---
+# ValidatingWebhookConfiguration — intercepts pod creates for validation
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: k8s-admission-webhooks
+  annotations:
+    cert-manager.io/inject-ca-from: webhook-system/k8s-admission-webhooks-tls
+webhooks:
+  - name: validate.pods.admission.io
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: Fail     # Block pod creation if webhook is down (security)
+    timeoutSeconds: 10
+
+    clientConfig:
+      service:
+        name: k8s-admission-webhooks
+        namespace: webhook-system
+        path: /validate/pods
+
+    rules:
+      - operations: [CREATE, UPDATE]
+        apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods"]
+        scope: Namespaced
+
+    namespaceSelector:
+      matchExpressions:
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - kube-system
+            - kube-public
+            - cert-manager
+            - monitoring
+            - webhook-system

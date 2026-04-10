@@ -1,0 +1,16 @@
+# Go
+bin/
+vendor/
+coverage.out
+*.test
+
+# Kubernetes
+kubeconfig
+*.pem
+*.key
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
+*.swp

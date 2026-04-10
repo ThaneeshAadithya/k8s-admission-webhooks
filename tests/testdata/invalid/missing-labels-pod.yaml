@@ -1,0 +1,16 @@
+# Test: missing required labels — should be REJECTED
+apiVersion: v1
+kind: Pod
+metadata:
+  name: missing-labels-pod
+  namespace: backend
+  labels:
+    app: my-app
+    # Missing "owner" label — REJECTED
+spec:
+  containers:
+    - name: app
+      image: "ECR_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/my-app:v1.0.0"
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits:   {cpu: 500m, memory: 512Mi}

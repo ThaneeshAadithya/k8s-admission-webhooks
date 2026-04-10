@@ -1,0 +1,24 @@
+# Test: pod requesting sidecar injection — mutation expected, then ALLOWED
+apiVersion: v1
+kind: Pod
+metadata:
+  name: sidecar-test-pod
+  namespace: backend
+  labels:
+    app: my-app
+    owner: platform-team
+  annotations:
+    sidecar.admission.io/inject: "true"   # Triggers sidecar injection
+spec:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+  containers:
+    - name: app
+      image: "ECR_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/my-app:v1.0.0"
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits:   {cpu: 500m, memory: 512Mi}
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true

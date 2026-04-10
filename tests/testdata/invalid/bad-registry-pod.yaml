@@ -1,0 +1,16 @@
+# Test: image from unapproved registry — should be REJECTED
+apiVersion: v1
+kind: Pod
+metadata:
+  name: bad-registry-pod
+  namespace: backend
+  labels:
+    app: bad-app
+    owner: dev-team
+spec:
+  containers:
+    - name: app
+      image: "docker.io/randomuser/suspicious:latest"    # REJECTED — unapproved registry
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits:   {cpu: 500m, memory: 512Mi}

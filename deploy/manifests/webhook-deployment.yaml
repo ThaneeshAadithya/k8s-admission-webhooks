@@ -1,0 +1,196 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: webhook-system
+  labels:
+    app.kubernetes.io/managed-by: kubectl
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: k8s-admission-webhooks
+  namespace: webhook-system
+  labels:
+    app: k8s-admission-webhooks
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: k8s-admission-webhooks
+  template:
+    metadata:
+      labels:
+        app: k8s-admission-webhooks
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      serviceAccountName: k8s-admission-webhooks
+      # Webhook pods must NOT be subject to the webhook (infinite loop prevention)
+      # This is handled by the webhookConfiguration's namespaceSelector
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: k8s-admission-webhooks
+                topologyKey: kubernetes.io/hostname
+
+      containers:
+        - name: webhook
+          image: "ECR_REGISTRY/k8s-admission-webhooks:IMAGE_TAG"
+          imagePullPolicy: Always
+
+          args:
+            - --webhook-port=8443
+            - --metrics-port=8080
+            - --tls-cert-file=/etc/webhook/certs/tls.crt
+            - --tls-key-file=/etc/webhook/certs/tls.key
+            - --config=/etc/webhook/config/config.yaml
+            - --log-level=info
+
+          ports:
+            - containerPort: 8443
+              name: webhook-https
+            - containerPort: 8080
+              name: metrics
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 3
+
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            failureThreshold: 3
+
+          volumeMounts:
+            - name: tls-certs
+              mountPath: /etc/webhook/certs
+              readOnly: true
+            - name: config
+              mountPath: /etc/webhook/config
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+
+      volumes:
+        - name: tls-certs
+          secret:
+            secretName: k8s-admission-webhooks-tls
+        - name: config
+          configMap:
+            name: k8s-admission-webhooks-config
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: k8s-admission-webhooks
+  namespace: webhook-system
+spec:
+  selector:
+    app: k8s-admission-webhooks
+  ports:
+    - name: webhook
+      port: 443
+      targetPort: webhook-https
+    - name: metrics
+      port: 8080
+      targetPort: metrics
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: k8s-admission-webhooks
+  namespace: webhook-system
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: k8s-admission-webhooks-config
+  namespace: webhook-system
+data:
+  config.yaml: |
+    allowedRegistries:
+      - "${ECR_ACCOUNT_ID}.dkr.ecr.us-east-1.amazonaws.com"
+      - "registry.k8s.io"
+      - "public.ecr.aws"
+
+    requiredLabels:
+      - app
+      - owner
+
+    defaultResources:
+      cpuRequest:    "100m"
+      memoryRequest: "128Mi"
+      cpuLimit:      "500m"
+      memoryLimit:   "512Mi"
+
+    sidecarInjection:
+      enabled: true
+      image: "public.ecr.aws/aws-observability/aws-for-fluent-bit:latest"
+      name: log-collector
+      cpuRequest:    "10m"
+      memoryRequest: "20Mi"
+      cpuLimit:      "100m"
+      memoryLimit:   "100Mi"
+
+    exemptNamespaces:
+      - kube-system
+      - kube-public
+      - cert-manager
+      - monitoring
+      - webhook-system
+
+    dryRun: false
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: k8s-admission-webhooks
+  namespace: webhook-system
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: k8s-admission-webhooks

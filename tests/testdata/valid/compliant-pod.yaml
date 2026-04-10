@@ -1,0 +1,50 @@
+# Test: compliant pod — should be ALLOWED by the validating webhook
+apiVersion: v1
+kind: Pod
+metadata:
+  name: compliant-pod
+  namespace: backend
+  labels:
+    app: my-backend
+    owner: platform-team
+    environment: prod
+spec:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    fsGroup: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: app
+      image: "ECR_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/my-app:v1.2.3"
+      imagePullPolicy: Always
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        runAsNonRoot: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: "100m"
+          memory: "128Mi"
+        limits:
+          cpu: "500m"
+          memory: "512Mi"
+      livenessProbe:
+        httpGet:
+          path: /healthz
+          port: 8080
+      readinessProbe:
+        httpGet:
+          path: /ready
+          port: 8080
+      volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+  volumes:
+    - name: tmp
+      emptyDir:
+        medium: Memory
+        sizeLimit: 64Mi

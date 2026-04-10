@@ -1,0 +1,35 @@
+# cert-manager Certificate — auto-rotates TLS for the webhook server
+# cert-manager also injects the CA bundle into WebhookConfiguration resources
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: k8s-admission-webhooks-issuer
+  namespace: webhook-system
+spec:
+  selfSigned: {}   # Self-signed CA — fine for webhook TLS (cluster-internal)
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: k8s-admission-webhooks-tls
+  namespace: webhook-system
+spec:
+  secretName: k8s-admission-webhooks-tls
+  duration:     8760h    # 1 year
+  renewBefore:  720h     # Renew 30 days before expiry
+  isCA:          false
+  privateKey:
+    algorithm: RSA
+    encoding:  PKCS1
+    size:       4096
+  usages:
+    - server auth
+    - digital signature
+    - key encipherment
+  dnsNames:
+    - k8s-admission-webhooks.webhook-system.svc
+    - k8s-admission-webhooks.webhook-system.svc.cluster.local
+  issuerRef:
+    name: k8s-admission-webhooks-issuer
+    kind: Issuer

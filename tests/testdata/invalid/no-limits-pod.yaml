@@ -1,0 +1,14 @@
+# Test: pod with no resource limits — should be REJECTED
+apiVersion: v1
+kind: Pod
+metadata:
+  name: no-limits-pod
+  namespace: backend
+  labels:
+    app: bad-app
+    owner: dev-team
+spec:
+  containers:
+    - name: app
+      image: "ECR_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/my-app:v1.0.0"
+      # No resources.limits — REJECTED
